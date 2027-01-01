@@ -72,62 +72,13 @@ Complete deployment guide for the moisture monitoring system.
 
 ### 1. Deploy Kubernetes Infrastructure
 
-#### Generate Secrets
-
-```bash
-cd k8s
-
-# Copy secrets template
-cp secrets-example.yaml secrets.yaml
-
-# Generate secure passwords
-echo "PostgreSQL password: $(openssl rand -base64 32)"
-echo "InfluxDB password: $(openssl rand -base64 32)"
-echo "InfluxDB token: $(openssl rand -base64 64)"
-
-# Edit secrets.yaml with generated values
-vim secrets.yaml
-```
-
-#### Update Ingress Hostnames
-
-Edit these files with your actual domain names:
-- `orchestrator-deployment.yaml` - Update `orchestrator.example.com`
-- `api-server-deployment.yaml` - Update `api.example.com`
-
-#### Build Docker Images
-
-```bash
-# Build orchestrator
-cd ../orchestrator
-docker build -t your-registry/moisture-monitoring/orchestrator:latest .
-docker push your-registry/moisture-monitoring/orchestrator:latest
-
-# Build API server
-cd ../api-server
-docker build -t your-registry/moisture-monitoring/api-server:latest .
-docker push your-registry/moisture-monitoring/api-server:latest
-```
-
-Update image references in deployment manifests if using a registry.
-
-#### Deploy to Kubernetes
-
-```bash
-cd ../k8s
-
-# Deploy all resources
-kubectl apply -k .
-
-# Wait for databases to be ready
-kubectl wait --for=condition=ready pod -l app=postgresql -n moisture-monitoring --timeout=300s
-kubectl wait --for=condition=ready pod -l app=influxdb -n moisture-monitoring --timeout=300s
-
-# Verify deployment
-kubectl get pods -n moisture-monitoring
-kubectl get svc -n moisture-monitoring
-kubectl get ingress -n moisture-monitoring
-```
+> The Kubernetes manifests are no longer kept in this repository. They live in
+> `peter/voidrealm` `components/moisture-monitoring/dev/` (dev) and
+> `bearzibubbs/nekohouse-gitops` `components/moisture-monitoring/` (prod).
+> Secrets come from ExternalSecrets there; do not create them by hand.
+> Images are built in-cluster from `api-server/Dockerfile` and
+> `orchestrator/Dockerfile` and pinned by `tag@sha256` in those manifests.
+> Do not `docker build`/`kubectl apply` by hand.
 
 #### Verify Services
 
@@ -352,23 +303,8 @@ cp config.yaml config-backup-$(date +%Y%m%d).yaml
 
 #### Kubernetes Services
 
-```bash
-# Build new images
-cd orchestrator && docker build -t your-registry/orchestrator:v1.1 .
-cd ../api-server && docker build -t your-registry/api-server:v1.1 .
-
-# Push to registry
-docker push your-registry/orchestrator:v1.1
-docker push your-registry/api-server:v1.1
-
-# Update deployments
-kubectl set image deployment/orchestrator orchestrator=your-registry/orchestrator:v1.1 -n moisture-monitoring
-kubectl set image deployment/api-server api-server=your-registry/api-server:v1.1 -n moisture-monitoring
-
-# Watch rollout
-kubectl rollout status deployment/orchestrator -n moisture-monitoring
-kubectl rollout status deployment/api-server -n moisture-monitoring
-```
+> Image updates are a change to the pinned `tag@sha256` in the manifests named
+> above (dev first, then a promotion PR to prod), not `kubectl set image`.
 
 #### Pi Agents
 

@@ -1,33 +1,30 @@
-FROM fedora:40
+# Red Hat Hardened Images (ADR 0002: hi/* first). Pinned tag@digest; bump both together.
+FROM registry.access.redhat.com/hi/python:3.12-builder@sha256:8edc3782378ab532387d03d26aba80420db1b43710d315b361b248703748e08d AS builder
 
-WORKDIR /app
-
-# Install system dependencies
-RUN dnf install -y \
-    python3 \
-    python3-pip \
-    gcc \
-    postgresql \
-    && dnf clean all
+USER 0
+WORKDIR /build
 
 # Copy requirements first for better caching
 COPY requirements.txt .
-RUN pip3 install --no-cache-dir -r requirements.txt
+RUN python3.12 -m venv /opt/venv && \
+    /opt/venv/bin/pip install --no-cache-dir -r requirements.txt && \
+    chgrp -R 0 /opt/venv && chmod -R g=u /opt/venv
 
-# Copy application code
+FROM registry.access.redhat.com/hi/python:3.12@sha256:186f4e8dd96886e498ddcbb8ef06a8f5910fe0a834622d6f1ddc78a1075e9e5a
+
+WORKDIR /app
+ENV PATH=/opt/venv/bin:$PATH \
+    PYTHONUNBUFFERED=1
+
+COPY --from=builder /opt/venv /opt/venv
 COPY *.py ./
 
-# Create non-root user
-RUN useradd -m -u 1000 appuser && \
-    chown -R appuser:appuser /app
-USER appuser
+# Runs under OpenShift's arbitrary UID (group 0); the image default is non-root 65532.
+USER 65532
 
-# Expose port
 EXPOSE 8000
 
-# Health check
 HEALTHCHECK --interval=30s --timeout=10s --start-period=40s --retries=3 \
-    CMD python3 -c "import requests; requests.get('http://localhost:8000/health')"
+    CMD ["python3", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=5)"]
 
-# Run with uvicorn
 CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000"]
